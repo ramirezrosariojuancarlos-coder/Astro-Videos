@@ -7,10 +7,8 @@ os.makedirs("trabajo", exist_ok=True)
 
 VOCES = {
     "HUMANO": ("es-MX-JorgeNeural", "+0Hz", "+0%", "aresample=44100"),
-    "CLAUDE": ("es-MX-JorgeNeural", "-40Hz", "-15%",
-               "asetrate=44100*0.88,aresample=44100,aecho=0.8:0.6:40:0.25"),
-    "ASTRO": ("es-MX-DaliaNeural", "+60Hz", "+5%",
-              "asetrate=44100*1.35,aresample=44100,aecho=0.8:0.7:30:0.3"),
+    "CLAUDE": ("es-MX-JorgeNeural", "-40Hz", "-15%", "asetrate=44100*0.88,aresample=44100,aecho=0.8:0.6:40:0.25"),
+    "ASTRO": ("es-MX-DaliaNeural", "+60Hz", "+5%", "asetrate=44100*1.35,aresample=44100,aecho=0.8:0.7:30:0.3"),
 }
 
 async def hacer_voz(texto, personaje, salida):
@@ -19,45 +17,13 @@ async def hacer_voz(texto, personaje, salida):
     await tts.save(salida)
 
 def duracion(archivo):
-    r = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "csv=p=0", archivo],
-        capture_output=True, text=True)
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", archivo], capture_output=True, text=True)
     return float(r.stdout.strip() or 2)
 
 def correr(comando):
     subprocess.run(comando, check=True, capture_output=True)
 
-import os, re, asyncio, subprocess, textwrap
-from flask import Flask, render_template, request, send_file
-import edge_tts
-
-app = Flask(__name__)
-os.makedirs("trabajo", exist_ok=True)
-
-VOCES = {
-    "HUMANO": ("es-MX-JorgeNeural", "+0Hz", "+0%", "aresample=44100"),
-    "CLAUDE": ("es-MX-JorgeNeural", "-40Hz", "-15%",
-               "asetrate=44100*0.88,aresample=44100,aecho=0.8:0.6:40:0.25"),
-    "ASTRO": ("es-MX-DaliaNeural", "+60Hz", "+5%",
-              "asetrate=44100*1.35,aresample=44100,aecho=0.8:0.7:30:0.3"),
-}
-
-async def hacer_voz(texto, personaje, salida):
-    voz, tono, velocidad, _ = VOCES[personaje]
-    tts = edge_tts.Communicate(texto, voz, pitch=tono, rate=velocidad)
-    await tts.save(salida)
-
-def duracion(archivo):
-    r = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "csv=p=0", archivo],
-        capture_output=True, text=True)
-    return float(r.stdout.strip() or 2)
-
-def correr(comando):
-    subprocess.run(comando, check=True, capture_output=True)
-    @app.route("/")
+@app.route("/")
 def inicio():
     return render_template("index.html")
 
@@ -85,7 +51,7 @@ def generar():
         if m:
             lineas.append((clip, m.group(1).upper(), m.group(2)))
     if not lineas:
-        return "No encontré líneas HUMANO:, CLAUDE: o ASTRO:", 400
+        return "No encontre lineas HUMANO:, CLAUDE: o ASTRO:", 400
     segmentos = []
     for n, (clip, personaje, texto) in enumerate(lineas):
         voz_cruda = f"trabajo/voz{n}.mp3"
@@ -101,14 +67,13 @@ def generar():
                   "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
                   f"textfile=trabajo/texto{n}.txt:fontsize=58:fontcolor=white:"
                   "borderw=4:bordercolor=black:x=(w-text_w)/2:y=h-420:line_spacing=12")
-        correr(["ffmpeg", "-y", "-loop", "1", "-i", imagen, "-i", voz,
-                "-vf", filtro, "-t", str(seg), "-r", "30",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-shortest", salida])
+        correr(["ffmpeg", "-y", "-loop", "1", "-i", imagen, "-i", voz, "-vf", filtro, "-t", str(seg), "-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", salida])
         segmentos.append(salida)
     with open("trabajo/lista.txt", "w") as lista:
         for s in segmentos:
             lista.write(f"file '{os.path.abspath(s)}'\n")
-    correr(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "trabajo/lista.txt",
-            "-c:v", "libx264", "-c:a", "aac", "trabajo/video.mp4"])
+    correr(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "trabajo/lista.txt", "-c:v", "libx264", "-c:a", "aac", "trabajo/video.mp4"])
     return send_file("trabajo/video.mp4", as_attachment=True, download_name="astro-video.mp4")
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
